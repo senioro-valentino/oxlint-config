@@ -1,0 +1,10 @@
+[
+  { "file": "anti-slop.ts", "code": "anti-slop(no-array-filter-map)" },
+  { "file": "base.ts", "code": "eslint(eqeqeq)" },
+  { "file": "base.ts", "code": "typescript(no-floating-promises)" },
+  { "file": "bun-test.test.ts", "code": "eslint(no-restricted-properties)" },
+  { "file": "bun-test.test.ts", "code": "jest-bun(no-disabled-tests)" },
+  { "file": "bun-test.test.ts", "code": "sonarjs(no-trivial-assertions)" },
+  { "file": "react.tsx", "code": "react(button-has-type)" },
+  { "file": "sonarjs.ts", "code": "sonarjs(no-small-switch)" }
+]

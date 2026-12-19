@@ -1,0 +1,11 @@
+{
+  "ignorePatterns": [
+    "CHANGELOG.md",
+    ".release-please-manifest.json",
+    "release-please-config.json",
+    "package.json",
+    "package-lock.json",
+    "docs/",
+    "test/consumer/fixtures/"
+  ]
+}

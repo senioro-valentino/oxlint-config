@@ -1,0 +1,6 @@
+[
+  { "file": "base.ts", "code": "eslint(eqeqeq)" },
+  { "file": "base.ts", "code": "typescript(no-floating-promises)" },
+  { "file": "bun-test.test.ts", "code": "eslint(no-restricted-properties)" },
+  { "file": "react.tsx", "code": "react(button-has-type)" }
+]
