@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/senioro-valentino/oxlint-config/compare/v1.0.1...v1.0.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* state the 1.x version policy in the README ([#9](https://github.com/senioro-valentino/oxlint-config/issues/9)) ([71a2cf7](https://github.com/senioro-valentino/oxlint-config/commit/71a2cf7a0259628c340ec92ac32162cedf4997ea))
+
 ## [1.0.1](https://github.com/senioro-valentino/oxlint-config/compare/v1.0.0...v1.0.1) (2026-12-20)
 
 
