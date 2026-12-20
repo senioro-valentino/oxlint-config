@@ -122,8 +122,8 @@ describe("layer shape", () => {
 
   it("the plugin layers load this package's plugin modules and the sonarjs package", () => {
     expect([antiSlop.jsPlugins, bunTest.jsPlugins, sonarjs.jsPlugins]).toStrictEqual([
-      [{ name: "anti-slop", specifier: "@senioro/oxlint-config/plugin" }],
-      [{ name: "jest-bun", specifier: "@senioro/oxlint-config/jest-bun" }],
+      [{ name: "anti-slop", specifier: "@senioro.valentino/oxlint-config/plugin" }],
+      [{ name: "jest-bun", specifier: "@senioro.valentino/oxlint-config/jest-bun" }],
       [{ name: "sonarjs", specifier: "eslint-plugin-sonarjs" }],
     ]);
   });

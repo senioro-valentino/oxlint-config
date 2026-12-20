@@ -5,7 +5,7 @@
   "include-component-in-tag": false,
   "packages": {
     ".": {
-      "package-name": "@senioro/oxlint-config"
+      "package-name": "@senioro.valentino/oxlint-config"
     }
   }
 }
