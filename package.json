@@ -1,6 +1,6 @@
 {
   "name": "@senioro.valentino/oxlint-config",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Layered oxlint config presets and the anti-slop JS plugin rules.",
   "license": "MIT",
   "repository": {
