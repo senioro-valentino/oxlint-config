@@ -1,4 +1,4 @@
-# @senioro/oxlint-config
+# @senioro.valentino/oxlint-config
 
 Layered [oxlint](https://oxc.rs/docs/guide/usage/linter.html) config presets and the `anti-slop` JS plugin: 30 rules
 that reject low-evidence and low-signal code, plus a wrapper that runs eslint-plugin-jest's rules on Bun tests.
@@ -6,9 +6,9 @@ that reject low-evidence and low-signal code, plus a wrapper that runs eslint-pl
 ## Install
 
 ```sh
-npm i -D @senioro/oxlint-config oxlint oxlint-tsgolint
+npm i -D @senioro.valentino/oxlint-config oxlint oxlint-tsgolint
 # or
-bun add -d @senioro/oxlint-config oxlint oxlint-tsgolint
+bun add -d @senioro.valentino/oxlint-config oxlint oxlint-tsgolint
 ```
 
 - `oxlint-tsgolint` is the backend for the type-aware rules in `base`. Without it, those rules do not run.
@@ -22,7 +22,7 @@ Write a root `oxlint.config.ts` that extends the layers you want:
 
 ```ts
 import { defineConfig } from "oxlint";
-import { base, antiSlop, bunTest, react } from "@senioro/oxlint-config";
+import { base, antiSlop, bunTest, react } from "@senioro.valentino/oxlint-config";
 
 export default defineConfig({
   extends: [base, antiSlop, bunTest, react],
@@ -56,9 +56,9 @@ The test-file globs of every layer are `**/*.test.ts`, `**/*.test.tsx`, `**/*.sp
 | `sonarjs`          | `sonarjs`    | 11 eslint-plugin-sonarjs rules; on test files four are off and `no-trivial-assertions` is on. Needs `eslint-plugin-sonarjs` installed                                                                      |
 | `withoutJsPlugins` | removes them | A function: the plugin-free fallback below                                                                                                                                                                 |
 
-Two subpaths hold the plugin modules the layers load: `@senioro/oxlint-config/plugin` (the `anti-slop` rules) and
-`@senioro/oxlint-config/jest-bun` (eslint-plugin-jest's rules with `settings.jest.globalPackage` set to `bun:test`,
-because oxlint does not carry `settings` through `extends`). Importing `@senioro/oxlint-config` itself loads no plugin
+Two subpaths hold the plugin modules the layers load: `@senioro.valentino/oxlint-config/plugin` (the `anti-slop` rules) and
+`@senioro.valentino/oxlint-config/jest-bun` (eslint-plugin-jest's rules with `settings.jest.globalPackage` set to `bun:test`,
+because oxlint does not carry `settings` through `extends`). Importing `@senioro.valentino/oxlint-config` itself loads no plugin
 code.
 
 ## JS plugins are alpha
@@ -80,7 +80,7 @@ When a JS plugin breaks, wrap your root config:
 
 ```ts
 import { defineConfig } from "oxlint";
-import { base, antiSlop, bunTest, react, withoutJsPlugins } from "@senioro/oxlint-config";
+import { base, antiSlop, bunTest, react, withoutJsPlugins } from "@senioro.valentino/oxlint-config";
 
 const config = defineConfig({
   extends: [base, antiSlop, bunTest, react],
@@ -120,7 +120,7 @@ extends a plugin layer too, in two steps: call `withoutJsPlugins`, then remove `
 
 ```ts
 import { defineConfig } from "oxlint";
-import { antiSlop, withoutJsPlugins } from "@senioro/oxlint-config";
+import { antiSlop, withoutJsPlugins } from "@senioro.valentino/oxlint-config";
 
 const { options: _rootOnly, ...nested } = withoutJsPlugins({ extends: [antiSlop] });
 
