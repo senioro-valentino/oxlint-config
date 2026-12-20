@@ -72,7 +72,7 @@ code.
      type-aware rules.
   2. It states the oxlint version it is tested with (below).
   3. Every oxlint upgrade reruns all rule tests and a consumer test against the packed package before a release.
-  4. It stays on 0.x while the API is alpha.
+  4. A break caused by an oxlint release ships as a new major version.
 
 ### The fallback: `withoutJsPlugins`
 
@@ -168,9 +168,10 @@ sets only the values it lists.
 ## Compatibility and versions
 
 - Tested with oxlint 1.98.0 and oxlint-tsgolint 7.1.2000. The `oxlint` peer range starts at the tested version.
-- Versions follow SemVer and stay on 0.x while oxlint's JS plugin API is alpha. A breaking change (a removed or renamed
-  export, layer, rule or option; a higher minimum oxlint or Node; a rule turned on or an option tightened in a layer)
-  raises the minor version. A fix that only removes false positives is a patch.
+- Versions follow SemVer. A breaking change (a removed or renamed export, layer, rule or option; a higher minimum
+  oxlint or Node; a rule turned on or an option tightened in a layer) raises the major version. A fix that only removes
+  false positives is a patch. Because oxlint's JS plugin API is alpha, a new major version may follow an oxlint release
+  that breaks the plugins.
 - eslint-plugin-jest brings `eslint` and `@typescript-eslint/utils`, whose `typescript` peer is `<6.1.0`. With
   TypeScript 6.1 or later, npm prints ERESOLVE peer warnings and still installs. To silence them, add an npm
   `overrides` entry for that peer in your `package.json`.
