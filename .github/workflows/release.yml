@@ -38,3 +38,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm publish --access public
+        env:
+          # Temporary: remove once the npm trusted publisher is set.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
