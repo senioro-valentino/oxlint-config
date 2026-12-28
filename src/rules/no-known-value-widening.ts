@@ -13,27 +13,12 @@ import {
   functionParameterBindingName,
   functionParameterTypeAnnotation,
 } from "../shared/function-parameters.ts";
+import { isFunctionExpression, localFunction, unwrapExpression } from "../shared/local-function.ts";
 import { resolveVariable } from "../shared/scope.ts";
 
 import type { ESTree, SourceCode, Variable } from "@oxlint/plugins";
 
-type FunctionExpression = ESTree.ArrowFunctionExpression | ESTree.Function;
-
-function unwrapExpression(expression: ESTree.Expression): ESTree.Expression {
-  let current = expression;
-
-  while (
-    current.type === "ParenthesizedExpression" ||
-    current.type === "TSAsExpression" ||
-    current.type === "TSSatisfiesExpression" ||
-    current.type === "TSTypeAssertion" ||
-    current.type === "TSNonNullExpression"
-  ) {
-    current = current.expression;
-  }
-
-  return current;
-}
+import type { FunctionExpression } from "../shared/local-function.ts";
 
 function variableDeclarator(variable: Variable): ESTree.VariableDeclarator | null {
   if (variable.defs.length !== 1) return null;
@@ -77,48 +62,6 @@ function hasKnownEvidence(
   visitedVariables.add(variable);
 
   return hasKnownEvidence(sourceCode, declarator.init, visitedVariables);
-}
-
-function isFunctionExpression(node: ESTree.Node): node is FunctionExpression {
-  return (
-    node.type === "ArrowFunctionExpression" ||
-    node.type === "FunctionDeclaration" ||
-    node.type === "FunctionExpression" ||
-    node.type === "TSDeclareFunction" ||
-    node.type === "TSEmptyBodyFunctionExpression"
-  );
-}
-
-function localFunctionForCall(
-  sourceCode: SourceCode,
-  callee: ESTree.Expression,
-): FunctionExpression | null {
-  const unwrapped = unwrapExpression(callee);
-
-  if (isFunctionExpression(unwrapped)) return unwrapped;
-
-  if (unwrapped.type !== "Identifier") return null;
-  const variable = resolveVariable(sourceCode, unwrapped);
-
-  if (variable === null || variable.defs.length !== 1) return null;
-  const [definition] = variable.defs;
-
-  if (definition === undefined) return null;
-
-  if (definition.type === "FunctionName" && isFunctionExpression(definition.node)) {
-    return definition.node;
-  }
-
-  if (definition.type !== "Variable" || definition.node.type !== "VariableDeclarator") {
-    return null;
-  }
-
-  const initializer = definition.node.init;
-
-  if (initializer === null) return null;
-  const unwrappedInitializer = unwrapExpression(initializer);
-
-  return isFunctionExpression(unwrappedInitializer) ? unwrappedInitializer : null;
 }
 
 function variableTypeAnnotation(
@@ -182,7 +125,7 @@ function hasKnownCallArgumentEvidence(
   }
 
   if (expression.type === "CallExpression") {
-    const owner = localFunctionForCall(sourceCode, expression.callee);
+    const owner = localFunction(sourceCode, expression.callee);
     const returnType = owner?.returnType?.typeAnnotation;
 
     return returnType !== undefined && hasInformativeType(returnType, environment);
@@ -377,7 +320,7 @@ export const noKnownValueWideningRule = defineRule({
       },
       CallExpression(node) {
         if (environment === null) return;
-        const owner = localFunctionForCall(context.sourceCode, node.callee);
+        const owner = localFunction(context.sourceCode, node.callee);
 
         if (owner === null) return;
         const parameterIndex = typePredicateSubjectIndex(context.sourceCode, owner);

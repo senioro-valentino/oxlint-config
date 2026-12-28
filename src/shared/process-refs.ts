@@ -22,9 +22,14 @@ const processRefPatterns: readonly RegExp[] = [
 /** The JSON schema of the `extraPatterns` option: regular expressions for a project's own process IDs. */
 export const extraPatternsSchema = { type: "array", items: { type: "string" } } as const;
 
+/** Each regex source compiled with the flags `gu`; a source that is not a valid regular expression throws. */
+export function compileExtraPatterns(sources: readonly string[]): RegExp[] {
+  return sources.map((source) => new RegExp(source, "gu"));
+}
+
 /**
- * The `extraPatterns` of a rule's first option, each compiled with the flags `gu`; none when the option is absent.
- * An entry that is not a valid regular expression throws, so the lint run fails instead of skipping it.
+ * The compiled `extraPatterns` of a rule's first option; none when the option is absent. An entry that is not a valid
+ * regular expression throws, so the lint run fails instead of skipping it.
  */
 export function readExtraPatterns(option: RuleOption): RegExp[] {
   if (!isOptionObject(option)) return [];
@@ -32,9 +37,7 @@ export function readExtraPatterns(option: RuleOption): RegExp[] {
 
   if (!Array.isArray(patterns)) return [];
 
-  return patterns
-    .filter((pattern) => isPrimitiveString(pattern))
-    .map((pattern) => new RegExp(pattern, "gu"));
+  return compileExtraPatterns(patterns.filter((pattern) => isPrimitiveString(pattern)));
 }
 
 /** One process reference found in a text, at `index`. */

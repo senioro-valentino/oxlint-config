@@ -1,4 +1,4 @@
-// Types for the fixtures, so type-aware rules see typed code: the bun:test functions they call and JSX elements.
+// Types for the fixtures, so type-aware rules see typed code: the test functions they call and JSX elements.
 declare module "bun:test" {
   interface Matchers<Actual> {
     toBe(expected: Actual): void;
@@ -13,6 +13,26 @@ declare module "bun:test" {
   export const test: TestFunction;
 
   export function expect<Actual>(actual: Actual): Matchers<Actual>;
+}
+
+declare module "@playwright/test" {
+  interface Locator {
+    readonly text: string;
+  }
+
+  interface Page {
+    goto(url: string): Promise<void>;
+    waitForTimeout(milliseconds: number): Promise<void>;
+    getByText(text: string): Locator;
+  }
+
+  interface LocatorMatchers {
+    toBeVisible(): Promise<void>;
+  }
+
+  export function test(name: string, body: (fixtures: { page: Page }) => Promise<void>): void;
+
+  export function expect(actual: Locator): LocatorMatchers;
 }
 
 declare namespace JSX {

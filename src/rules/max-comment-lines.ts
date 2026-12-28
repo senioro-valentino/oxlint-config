@@ -49,7 +49,7 @@ const defaultLimits: Limits = {
 const structuralTag = /^@(?:param|returns|throws|template|typeParam)\b/;
 const anyTag = /^@\w/;
 const exampleTag = /^@example\b/;
-const fenceMarker = /^```/;
+const fenceMarker = "```";
 
 /** A URL cannot be wrapped, so a line holding one is exempt from the width cap. */
 const urlScheme = /[a-z][\d+.a-z-]*:\/\//i;
@@ -78,7 +78,7 @@ function readLimits(option: RuleOption): Limits {
 function lastFenceIndex(lines: readonly CommentLine[]): number {
   let last = -1;
 
-  for (const [index, line] of lines.entries()) if (fenceMarker.test(line.text)) last = index;
+  for (const [index, line] of lines.entries()) if (line.text.startsWith(fenceMarker)) last = index;
 
   return last;
 }
@@ -98,7 +98,7 @@ function jsdocCounts(comment: Comment): JsdocCounts {
 
   for (const [index, line] of lines.entries()) {
     if (inExampleFence) {
-      inExampleFence = !fenceMarker.test(line.text);
+      inExampleFence = !line.text.startsWith(fenceMarker);
       continue;
     }
 
@@ -108,7 +108,7 @@ function jsdocCounts(comment: Comment): JsdocCounts {
       continue;
     }
 
-    if (inExample && index < lastFence && fenceMarker.test(line.text)) {
+    if (inExample && index < lastFence && line.text.startsWith(fenceMarker)) {
       inExampleFence = true;
       continue;
     }
@@ -148,7 +148,7 @@ function codeExampleLines(block: readonly Comment[]): Set<number> {
   const lastFence = lastFenceIndex(blockLines);
 
   for (const [index, line] of blockLines.entries()) {
-    if (fenceMarker.test(line.text) && (inFence || index < lastFence)) {
+    if (line.text.startsWith(fenceMarker) && (inFence || index < lastFence)) {
       inFence = !inFence;
       lines.add(line.line);
       continue;

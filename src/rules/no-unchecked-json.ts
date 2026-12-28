@@ -3,20 +3,27 @@ import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
 import { memberName as accessedName } from "../shared/imports.ts";
+import { isOptionObject, isPrimitiveString } from "../shared/runtime-checks.ts";
 import { resolveVariable } from "../shared/scope.ts";
+
+import type { RuleOption } from "../shared/runtime-checks.ts";
 
 type FunctionNode = ESTree.ArrowFunctionExpression | ESTree.Function;
 
-/** Calls that validate their argument: schema parses. */
-const parseCallNames: ReadonlySet<string> = new Set([
-  "parse",
-  "safeParse",
-  "parseAsync",
-  "safeParseAsync",
-]);
+/** Calls that validate their argument in every project: schema parses. */
+const schemaParseNames: readonly string[] = ["parse", "safeParse", "parseAsync", "safeParseAsync"];
 
 const jsFilePattern = /\.[cm]?js$/;
 const jsdocUnknownPattern = /@type\s*\{\s*unknown\s*\}/;
+
+/** The names of the calls that validate their argument: schema parses and the first option's `extraParsers`. */
+function readParserNames(option: RuleOption): ReadonlySet<string> {
+  const extra = isOptionObject(option) ? option["extraParsers"] : undefined;
+
+  if (!Array.isArray(extra)) return new Set(schemaParseNames);
+
+  return new Set([...schemaParseNames, ...extra.filter((name) => isPrimitiveString(name))]);
+}
 
 function isIdentifierNamed(node: ESTree.Node, name: string): boolean {
   return node.type === "Identifier" && node.name === name;
@@ -142,26 +149,27 @@ function isUnknownVariable(
   );
 }
 
-function isCheckingCall(call: ESTree.CallExpression): boolean {
+function isCheckingCall(call: ESTree.CallExpression, parserNames: ReadonlySet<string>): boolean {
   const { callee } = call;
 
-  if (callee.type === "Identifier")
-    return callee.name === "expect" || parseCallNames.has(callee.name);
+  if (callee.type === "Identifier") return callee.name === "expect" || parserNames.has(callee.name);
   const name = memberName(callee);
 
-  return name !== null && parseCallNames.has(name);
+  return name !== null && parserNames.has(name);
 }
 
 /** Whether `parent` takes the value `child` in one of the accepted ways. */
 function isAcceptedFlow(
   sourceCode: SourceCode,
   filename: string,
+  parserNames: ReadonlySet<string>,
   parent: ESTree.Node,
   child: ESTree.Node,
 ): boolean {
   if (parent.type === "ExpressionStatement") return true;
 
-  if (parent.type === "CallExpression") return parent.callee !== child && isCheckingCall(parent);
+  if (parent.type === "CallExpression")
+    return parent.callee !== child && isCheckingCall(parent, parserNames);
 
   if (parent.type === "VariableDeclarator") {
     return parent.init === child && isUnknownBinding(sourceCode, filename, parent);
@@ -201,9 +209,24 @@ export const noUncheckedJsonRule = defineRule({
       typeArgument:
         "`.json<T>()` asserts the body's type without checking it. Call `.json()` and parse the result with a schema.",
     },
+    schema: [
+      {
+        type: "object",
+        properties: {
+          extraParsers: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    ],
+    defaultOptions: [{ extraParsers: [] }],
   },
   createOnce(context) {
+    let parserNames: ReadonlySet<string> = new Set();
+
     return {
+      before() {
+        parserNames = readParserNames(context.options[0]);
+      },
       CallExpression(node) {
         const source = jsonSource(node);
 
@@ -223,7 +246,7 @@ export const noUncheckedJsonRule = defineRule({
           parent = parent.parent;
         }
 
-        if (!isAcceptedFlow(context.sourceCode, context.filename, parent, child)) {
+        if (!isAcceptedFlow(context.sourceCode, context.filename, parserNames, parent, child)) {
           context.report({ node, messageId: "unchecked", data: { source } });
         }
       },

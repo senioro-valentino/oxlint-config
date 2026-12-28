@@ -33,10 +33,13 @@ export default defineConfig({
       files: ["src/shared/dictionary-types.ts"],
       rules: { complexity: ["error", { max: 16 }] },
     },
-    // Vendored upstream code, kept close to upstream. Ceiling at the measured length.
+    // Vendored upstream code, kept close to upstream, so its regex stays. Ceiling at the measured length.
     {
       files: ["src/vendor/eslint-stylistic/padding-line-between-statements.ts"],
-      rules: { "max-lines": ["error", { max: 873 }] },
+      rules: {
+        "max-lines": ["error", { max: 873 }],
+        "typescript/prefer-string-starts-ends-with": "off",
+      },
     },
   ],
 });

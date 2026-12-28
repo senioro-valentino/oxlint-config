@@ -145,3 +145,51 @@ tester.run("anti-slop/no-unchecked-json", noUncheckedJsonRule, {
     },
   ],
 });
+
+/** The option a consumer sets for its own helpers that validate what they read. */
+const withParsers = [{ extraParsers: ["readJson", "readBody"] }];
+
+tester.run("anti-slop/no-unchecked-json with extraParsers", noUncheckedJsonRule, {
+  valid: [
+    {
+      name: "a named helper validates its argument",
+      code: inHandler("const body = readJson(JSON.parse(text), Schema);"),
+      options: withParsers,
+    },
+    {
+      name: "a named helper validates an awaited body",
+      code: inHandler("const body = readBody(await res.json());"),
+      options: withParsers,
+    },
+    {
+      name: "a named helper validates as a method too",
+      code: inHandler("const body = http.readBody(await res.json());"),
+      options: withParsers,
+    },
+    {
+      name: "schema parses still validate",
+      code: inHandler("const body = Schema.parse(await res.json());"),
+      options: withParsers,
+    },
+  ],
+  invalid: [
+    {
+      name: "a helper the option does not name",
+      code: inHandler("const body = readText(JSON.parse(text));"),
+      options: withParsers,
+      errors: [unchecked("JSON.parse()")],
+    },
+    {
+      name: "a helper whose name only starts with a named one",
+      code: inHandler("const body = readJsonLoose(JSON.parse(text));"),
+      options: withParsers,
+      errors: [unchecked("JSON.parse()")],
+    },
+    {
+      name: "an empty list adds no helper",
+      code: inHandler("const body = readJson(JSON.parse(text), Schema);"),
+      options: [{ extraParsers: [] }],
+      errors: [unchecked("JSON.parse()")],
+    },
+  ],
+});
