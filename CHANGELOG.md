@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/senioro-valentino/oxlint-config/compare/v1.0.2...v2.0.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* add bug-prevention rules, a unicornJs layer and a process-refs export ([#15](https://github.com/senioro-valentino/oxlint-config/issues/15))
+
+### Features
+
+* add bug-prevention rules, a unicornJs layer and a process-refs export ([#15](https://github.com/senioro-valentino/oxlint-config/issues/15)) ([e65c248](https://github.com/senioro-valentino/oxlint-config/commit/e65c2488ffe130e19086afbed5744d82b6685c5c))
+
 ## [1.0.2](https://github.com/senioro-valentino/oxlint-config/compare/v1.0.1...v1.0.2) (2026-12-20)
 
 
