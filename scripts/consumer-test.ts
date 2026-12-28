@@ -1,8 +1,8 @@
-// Tests the package the way an npm consumer gets it, after `npm run build`. It packs the package and checks the
-// tarball's file list. In a temp dir it installs the tarball with oxlint, then lints the fixtures twice: with all five
-// layers (the full config), and with `withoutJsPlugins` of it (the builtin config) after the installed plugin modules
-// are made to throw on import. Each run's (file, code) pairs must equal its expected file, and the builtin config must
-// pass `clean.ts`, whose plugin disable comment would otherwise fail the run.
+// Tests the package as an npm consumer gets it, after `npm run build`: packs it, checks the tarball's file list and
+// installs it in a temp dir. It lints the fixtures with every layer (the full config) under oxlint and `bun lint`, then
+// with `withoutJsPlugins` of it (the builtin config) while the plugin modules throw on import. Each run's (file, code)
+// pairs must equal its expected file. The builtin config must also pass `clean.ts`, whose plugin disable comment would
+// otherwise fail the run, and a script must find references through the process-refs subpath.
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
@@ -41,6 +41,9 @@ interface Run {
   stderr: string;
 }
 
+/** One of the two linters a consumer can run the config with. */
+type Linter = "oxlint" | "bun lint";
+
 const repoDir = fileURLToPath(new URL("../", import.meta.url));
 
 const fixturesDir = join(repoDir, "test/consumer/fixtures");
@@ -48,12 +51,15 @@ const fixturesDir = join(repoDir, "test/consumer/fixtures");
 /** The fixture whose one plugin disable comment the builtin run must pass on its own. */
 const cleanFixture = "clean.ts";
 
-/** The full config: all five layers, one layer rule turned off at the root and one allow class for `clean.ts`. */
+/** The full config's file name: `bun lint` loads a TypeScript config only from a file of this name. */
+const fullConfigFile = "oxlint.config.ts";
+
+/** The full config: all six layers, one layer rule turned off at the root and one allow class for `clean.ts`. */
 const fullConfig = `import { defineConfig } from "oxlint";
-import { antiSlop, base, bunTest, react, sonarjs } from "${packageJson.name}";
+import { antiSlop, base, bunTest, react, sonarjs, unicornJs } from "${packageJson.name}";
 
 export default defineConfig({
-  extends: [base, antiSlop, bunTest, react, sonarjs],
+  extends: [base, antiSlop, bunTest, react, sonarjs, unicornJs],
   rules: { "anti-slop/no-object-parameters": "off" },
   overrides: [
     {
@@ -75,23 +81,31 @@ export default defineConfig({
 /** The builtin config: the full config through the plugin-free fallback. */
 const builtinConfig = `import { withoutJsPlugins } from "${packageJson.name}";
 
-import full from "./full.config.ts";
+import full from "./${fullConfigFile}";
 
 export default withoutJsPlugins(full);
 `;
 
-/** Type-aware linting reads the fixtures through this; the react fixture needs JSX. */
+/** Type-aware linting reads the fixtures through this; the react fixture needs JSX, `toSorted` needs ES2023. */
 const consumerTsconfig = {
   compilerOptions: {
-    target: "ES2022",
+    target: "ES2023",
     module: "ESNext",
     moduleResolution: "bundler",
     jsx: "preserve",
     strict: true,
     skipLibCheck: true,
   },
-  include: ["*.ts", "*.tsx"],
+  include: ["**/*.ts", "**/*.tsx"],
 };
+
+/** A script outside the linter that uses the matcher; it prints the references it finds as JSON. */
+const matcherScript = `import { createProcessRefMatcher } from "${packageJson.name}/process-refs";
+
+const findProcessRefs = createProcessRefMatcher({ extraPatterns: ["TICKET-[0-9]+"] });
+
+console.log(JSON.stringify(findProcessRefs("TICKET-7 lands with rev-2.").map(({ ref }) => ref)));
+`;
 
 /** A module that stands in for a plugin module: loading it fails, as when the JS plugin API breaks. */
 const throwingModule = 'throw new Error("This plugin module must not be loaded.");\n';
@@ -168,6 +182,7 @@ function requiredPaths(): string[] {
     "dist/index.js",
     "dist/plugin.js",
     "dist/jest-bun.js",
+    "dist/process-refs.js",
     ...licence,
     ...vendored,
   ];
@@ -195,7 +210,7 @@ function packAndCheck(packDir: string): string {
   return join(packDir, packed.filename);
 }
 
-/** Installs the tarball with the oxlint, backend and sonarjs versions this repo tests, and writes the configs. */
+/** Installs the tarball with the oxlint, backend and plugin versions this repo tests, and writes the configs. */
 function installConsumer(consumerDir: string, tarball: string): void {
   const versions = packageJson.devDependencies;
 
@@ -214,6 +229,7 @@ function installConsumer(consumerDir: string, tarball: string): void {
       `oxlint@${versions.oxlint}`,
       `oxlint-tsgolint@${versions["oxlint-tsgolint"]}`,
       `eslint-plugin-sonarjs@${versions["eslint-plugin-sonarjs"]}`,
+      `eslint-plugin-unicorn@${versions["eslint-plugin-unicorn"]}`,
     ],
     consumerDir,
   );
@@ -223,20 +239,21 @@ function installConsumer(consumerDir: string, tarball: string): void {
     join(consumerDir, "tsconfig.json"),
     `${JSON.stringify(consumerTsconfig, null, 2)}\n`,
   );
-  writeFileSync(join(consumerDir, "full.config.ts"), fullConfig);
+  writeFileSync(join(consumerDir, fullConfigFile), fullConfig);
   writeFileSync(join(consumerDir, "builtin.config.ts"), builtinConfig);
 }
 
-function lint(consumerDir: string, config: string, files: string[]): Run {
-  return run(
-    join(consumerDir, "node_modules/.bin/oxlint"),
-    ["-c", config, "--format", "json", ...files],
-    consumerDir,
-  );
+/** Lints with the consumer's own oxlint, or with this repo's Bun, which a consumer has as its runtime. */
+function lint(linter: Linter, consumerDir: string, config: string, files: string[]): Run {
+  const options = ["-c", config, "--format", "json", ...files];
+
+  return linter === "oxlint"
+    ? run(join(consumerDir, "node_modules/.bin/oxlint"), options, consumerDir)
+    : run(join(repoDir, "node_modules/.bin/bun"), ["lint", "--no-script", ...options], consumerDir);
 }
 
 /**
- * One `file code` line per diagnostic, or undefined when the output is not oxlint's JSON report. A diagnostic without a
+ * One `file code` line per diagnostic, or undefined when the output is not a JSON report. A diagnostic without a
  * code, such as an unused disable directive, shows its message instead, so it never matches an expected pair.
  */
 function diagnosticKeys(stdout: string): string[] | undefined {
@@ -264,15 +281,22 @@ function diagnosticKeys(stdout: string): string[] | undefined {
   return keys;
 }
 
+/** Every fixture file, by its path under the fixtures dir. */
+function fixtureFiles(): string[] {
+  return readdirSync(fixturesDir, { recursive: true, encoding: "utf8" })
+    .filter((path) => /\.tsx?$/.test(path))
+    .toSorted((left, right) => left.localeCompare(right));
+}
+
 /** Lints every fixture with `config` and compares the set of (file, code) pairs with `expected`. */
-function compareRun(consumerDir: string, label: string, config: string, expected: Pair[]): void {
-  const fixtures = readdirSync(fixturesDir).toSorted();
-  const result = lint(consumerDir, config, fixtures);
+function compareRun(linter: Linter, consumerDir: string, config: string, expected: Pair[]): void {
+  const label = `${config} under ${linter}`;
+  const result = lint(linter, consumerDir, config, fixtureFiles());
   const keys = diagnosticKeys(result.stdout);
 
   if (keys === undefined || (result.status !== 0 && result.status !== 1)) {
     failures.push(
-      `${label}: oxlint exited ${String(result.status)} without a JSON report:\n${result.stdout}${result.stderr}`,
+      `${label}: exited ${String(result.status)} without a JSON report:\n${result.stdout}${result.stderr}`,
     );
 
     return;
@@ -317,17 +341,29 @@ const tarball = packAndCheck(packDir);
 
 installConsumer(consumerDir, tarball);
 
-compareRun(consumerDir, "full", "full.config.ts", expectedFull);
+compareRun("oxlint", consumerDir, fullConfigFile, expectedFull);
+
+compareRun("bun lint", consumerDir, fullConfigFile, expectedFull);
 
 breakPluginModules(consumerDir);
 
-compareRun(consumerDir, "builtin", "builtin.config.ts", expectedBuiltin);
+compareRun("oxlint", consumerDir, "builtin.config.ts", expectedBuiltin);
 
-const clean = lint(consumerDir, "builtin.config.ts", [cleanFixture]);
+const clean = lint("oxlint", consumerDir, "builtin.config.ts", [cleanFixture]);
 
 if (clean.status !== 0) {
   failures.push(
     `builtin on ${cleanFixture}: oxlint exited ${String(clean.status)}:\n${clean.stdout}${clean.stderr}`,
+  );
+}
+
+writeFileSync(join(consumerDir, "matcher.js"), matcherScript);
+
+const matched = run("node", ["matcher.js"], consumerDir);
+
+if (matched.stdout.trim() !== '["TICKET-7","rev-2"]') {
+  failures.push(
+    `process-refs: the script exited ${String(matched.status)}:\n${matched.stdout}${matched.stderr}`,
   );
 }
 
@@ -341,5 +377,5 @@ if (failures.length > 0) {
 rmSync(workDir, { recursive: true, force: true });
 
 console.log(
-  "consumer test: the tarball list, the full run, the builtin run and the clean run all match",
+  "consumer test: the tarball list, the full run under both linters, the builtin run, the clean run and the matcher script all match",
 );

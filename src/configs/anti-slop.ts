@@ -1,10 +1,11 @@
-// The anti-slop layer: the package's own JS plugin, all 30 rules at error.
+// The anti-slop layer: 31 of the 34 rules of the package's own JS plugin, at error. The other three are opt-in: each
+// fits some projects only, so a project turns it on itself. The README says why.
 import type { OxlintConfig } from "oxlint";
 
 import { packageName } from "./package-name.ts";
 import { testFiles } from "./test-files.ts";
 
-/** The anti-slop plugin: 27 rules on every file and 3 more on test files. */
+/** The anti-slop plugin: 28 rules on every file and 3 more on test files. */
 export const antiSlop: OxlintConfig = {
   jsPlugins: [{ name: "anti-slop", specifier: `${packageName}/plugin` }],
   rules: {
@@ -18,6 +19,7 @@ export const antiSlop: OxlintConfig = {
     "anti-slop/no-banner-comment": "error",
     "anti-slop/no-catch-and-default": "error",
     "anti-slop/no-error-message-stringify": "error",
+    "anti-slop/no-multi-parameter-callback-reference": "error",
     "anti-slop/no-object-parameters": "error",
     "anti-slop/no-reflect-apply": "error",
     "anti-slop/no-reflect-get": "error",

@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, matchesGlob } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import jest from "eslint-plugin-jest";
 import { describe, expect, it } from "vitest";
@@ -6,21 +8,19 @@ import { describe, expect, it } from "vitest";
 import type { DummyRule, OxlintConfig, OxlintOverride } from "oxlint";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { antiSlop, base, bunTest, react, sonarjs, withoutJsPlugins } from "../index.ts";
+import expectedFull from "../../test/consumer/expected-full.json" with { type: "json" };
+import { antiSlop, base, bunTest, react, sonarjs, unicornJs, withoutJsPlugins } from "../index.ts";
 import plugin from "../plugin.ts";
 
 import { packageName } from "./package-name.ts";
 
-const layers = { base, antiSlop, bunTest, react, sonarjs };
+const layers = { base, antiSlop, bunTest, react, sonarjs, unicornJs };
 
-/** The one test-file glob list every layer uses, as the README documents it. */
-const testGlobs = [
-  "**/*.test.ts",
-  "**/*.test.tsx",
-  "**/*.spec.ts",
-  "**/__tests__/**",
-  "**/tests/**",
-];
+/** The globs of the files that hold test cases, as the README documents them. */
+const testCaseGlobs = ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"];
+
+/** The globs of every test file: the test cases, and the helpers in the test folders. */
+const testGlobs = [...testCaseGlobs, "**/__tests__/**", "**/tests/**"];
 
 /** The keys `extends` carries from a layer; a layer sets no other. */
 const carriedKeys = ["plugins", "jsPlugins", "categories", "rules", "overrides", "options"];
@@ -78,15 +78,32 @@ describe("layer shape", () => {
   });
 
   it.each(Object.entries(layers))(
-    "%s scopes every test override to the one test glob list",
+    "%s scopes every test override to one of the two test glob lists",
     (_name, layer) => {
       const testOverrides = (layer.overrides ?? []).filter(
         (override) => !override.files.includes("**/src/**"),
       );
 
-      for (const override of testOverrides) expect(override.files).toStrictEqual(testGlobs);
+      for (const override of testOverrides) {
+        expect([testCaseGlobs, testGlobs]).toContainEqual(override.files);
+      }
     },
   );
+
+  it("the layers turn off for test helpers only the rules that are wrong for them", () => {
+    const relaxed = Object.values(layers)
+      .flatMap((layer) => layer.overrides ?? [])
+      .filter((override) => override.files.includes("**/tests/**"))
+      .flatMap((override) => Object.entries(override.rules ?? {}))
+      .filter(([, entry]) => severity(entry) === "off")
+      .map(([id]) => id);
+
+    expect(relaxed).toStrictEqual([
+      "eslint/no-console",
+      "unicorn/consistent-function-scoping",
+      "typescript/await-thenable",
+    ]);
+  });
 
   it("no two layers set the same rule, apart from no-misused-promises in react", () => {
     const owners = new Map<string, string[]>();
@@ -108,11 +125,12 @@ describe("layer shape", () => {
     ]);
 
     expect(counts).toStrictEqual([
-      ["base", 74, [2, 6]],
-      ["antiSlop", 27, [3]],
+      ["base", 90, [2, 5, 6]],
+      ["antiSlop", 28, [3]],
       ["bunTest", 0, [18]],
       ["react", 12, []],
-      ["sonarjs", 11, [5]],
+      ["sonarjs", 27, [2, 9]],
+      ["unicornJs", 2, [1]],
     ]);
   });
 
@@ -120,11 +138,12 @@ describe("layer shape", () => {
     expect(base.options).toStrictEqual({ typeAware: true, reportUnusedDisableDirectives: "error" });
   });
 
-  it("the plugin layers load this package's plugin modules and the sonarjs package", () => {
-    expect([antiSlop.jsPlugins, bunTest.jsPlugins, sonarjs.jsPlugins]).toStrictEqual([
+  it("the plugin layers load this package's plugin modules and the two external plugins", () => {
+    expect([antiSlop, bunTest, sonarjs, unicornJs].map((layer) => layer.jsPlugins)).toStrictEqual([
       [{ name: "anti-slop", specifier: "@senioro.valentino/oxlint-config/plugin" }],
       [{ name: "jest-bun", specifier: "@senioro.valentino/oxlint-config/jest-bun" }],
       [{ name: "sonarjs", specifier: "eslint-plugin-sonarjs" }],
+      [{ name: "unicorn-js", specifier: "eslint-plugin-unicorn" }],
     ]);
   });
 });
@@ -141,7 +160,14 @@ describe("plugin rule ids", () => {
     },
   );
 
-  it("antiSlop turns every registered rule on at error", () => {
+  /** The rules that fit some projects only, so no layer sets them; the README says why. */
+  const optInRules = [
+    "no-redundant-optional-undefined",
+    "no-shape-in-symbol-names",
+    "require-zod-namespace-import",
+  ];
+
+  it("every registered rule is on at error in antiSlop, or opt-in and set by no layer", () => {
     const entries = [
       antiSlop.rules,
       ...(antiSlop.overrides ?? []).map((override) => override.rules),
@@ -151,9 +177,13 @@ describe("plugin rule ids", () => {
       entries.every((rules) => severity(rules?.[`anti-slop/${name}`]) !== "error"),
     );
 
-    expect(registered).toHaveLength(30);
+    const setByLayers = Object.values(layers).flatMap((layer) => namesUnder(layer, "anti-slop"));
 
-    expect(off).toStrictEqual([]);
+    expect(registered).toHaveLength(34);
+
+    expect(off.toSorted()).toStrictEqual(optInRules);
+
+    expect(setByLayers.filter((name) => optInRules.includes(name))).toStrictEqual([]);
   });
 
   it.each(Object.entries(layers))(
@@ -164,6 +194,43 @@ describe("plugin rule ids", () => {
       );
     },
   );
+});
+
+describe("consumer fixtures", () => {
+  const fixturesDir = fileURLToPath(new URL("../../test/consumer/fixtures", import.meta.url));
+
+  /** The plugins from other packages: an update of one can silence a rule without any warning. */
+  const externalPlugins = ["sonarjs", "unicorn-js"];
+
+  it("every rule of an external plugin has a report in expected-full.json", () => {
+    const reported = new Set(
+      expectedFull.map(({ code }) => code.replace(/^([\w-]+)\((.+)\)$/u, "$1/$2")),
+    );
+
+    const silent = Object.values(layers)
+      .flatMap((layer) => ruleIds(layer))
+      .filter((id) => externalPlugins.some((name) => id.startsWith(`${name}/`)))
+      .filter((id) => !reported.has(id));
+
+    expect([...new Set(silent)]).toStrictEqual([]);
+  });
+
+  it("every fixture under the test globs imports a test library", () => {
+    const testFixtures = readdirSync(fixturesDir, { recursive: true, encoding: "utf8" }).filter(
+      (path) => /\.tsx?$/u.test(path) && testGlobs.some((glob) => matchesGlob(path, glob)),
+    );
+
+    const withoutImport = testFixtures.filter(
+      (path) =>
+        !/^import (?!type ).+ from "(?:bun:test|@playwright\/test)";$/mu.test(
+          readFileSync(join(fixturesDir, path), "utf8"),
+        ),
+    );
+
+    expect(testFixtures).toContain("bun-test.test.ts");
+
+    expect(withoutImport).toStrictEqual([]);
+  });
 });
 
 describe("README rules table", () => {
@@ -183,9 +250,9 @@ describe("README rules table", () => {
 });
 
 describe("withoutJsPlugins", () => {
-  /** A root config with all five layers, plugin rules at the root and in an override, and two bare string entries. */
+  /** A root config with all six layers, plugin rules at the root and in an override, and two bare string entries. */
   const full: OxlintConfig = {
-    extends: [base, antiSlop, bunTest, react, sonarjs],
+    extends: [base, antiSlop, bunTest, react, sonarjs, unicornJs],
     jsPlugins: ["eslint-plugin-x", "@s/eslint-plugin"],
     options: { typeAware: true, denyWarnings: true },
     rules: {
@@ -225,7 +292,7 @@ describe("withoutJsPlugins", () => {
     ],
   };
 
-  const removedNames = ["anti-slop", "jest-bun", "sonarjs", "x", "@s", "stories"];
+  const removedNames = ["anti-slop", "jest-bun", "sonarjs", "unicorn-js", "x", "@s", "stories"];
 
   /** The built-in plugin prefixes the layers use; a rule id under one, or with no prefix, is a built-in rule. */
   const builtInPrefixes = [

@@ -1,9 +1,9 @@
 // The built-in and type-aware layer: no JS plugin. Extend it first, from the root config, so its options apply.
 import type { OxlintConfig } from "oxlint";
 
-import { testFiles } from "./test-files.ts";
+import { testCaseFiles, testFiles } from "./test-files.ts";
 
-/** Built-in plugins, the correctness and suspicious categories, type-aware linting and 74 built-in rules. */
+/** Built-in plugins, the correctness and suspicious categories, type-aware linting and 90 built-in rules. */
 export const base: OxlintConfig = {
   plugins: ["typescript", "unicorn", "oxc", "eslint", "node", "import", "promise"],
   categories: {
@@ -96,6 +96,25 @@ export const base: OxlintConfig = {
     "eslint/prefer-rest-params": "error",
     "eslint/prefer-spread": "error",
     "import/no-cycle": "error",
+    "typescript/require-array-sort-compare": ["error", { ignoreStringArrays: false }],
+    "typescript/prefer-string-starts-ends-with": "error",
+    "typescript/prefer-return-this-type": "error",
+    "unicorn/prefer-code-point": "error",
+    "unicorn/prefer-set-has": "error",
+    "unicorn/prefer-structured-clone": "error",
+    "unicorn/catch-error-name": ["error", { ignore: ["^(e|cause|reason)$", "(E|e)rr(or)?$"] }],
+    "unicorn/prefer-math-trunc": "error",
+    "unicorn/prefer-dom-node-dataset": "error",
+    "unicorn/prefer-native-coercion-functions": "error",
+    "unicorn/prefer-array-some": "error",
+    "unicorn/prefer-top-level-await": "error",
+    "unicorn/numeric-separators-style": [
+      "error",
+      { onlyIfContainsSeparator: true, number: { minimumDigits: 0 } },
+    ],
+    "eslint/prefer-object-spread": "error",
+    "eslint/default-param-last": "error",
+    "import/no-duplicates": "error",
   },
   overrides: [
     {
@@ -111,9 +130,19 @@ export const base: OxlintConfig = {
         "eslint/no-console": "off",
         "unicorn/consistent-function-scoping": "off",
         "typescript/await-thenable": "off",
-        "unicorn/no-object-as-default-parameter": "off",
         "typescript/no-non-null-assertion": "error",
         "max-lines": ["error", { max: 1000 }],
+      },
+    },
+    {
+      files: [...testCaseFiles],
+      rules: {
+        "typescript/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
+        "unicorn/prefer-set-has": "off",
+        "unicorn/prefer-structured-clone": "off",
+        "unicorn/prefer-native-coercion-functions": "off",
+        "eslint/prefer-object-spread": "off",
+        "unicorn/no-object-as-default-parameter": "off",
       },
     },
   ],

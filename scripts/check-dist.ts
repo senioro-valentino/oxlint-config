@@ -1,7 +1,7 @@
 // Checks the built `dist/` tree after `npm run build`. Every relative import or re-export must name a file the build
 // emitted: in a `.js` file the specifier as written, in a `.d.ts` file the declaration file TypeScript reads for it.
-// The modules `dist/index.js` reaches must not include a plugin module or import a package at runtime, so importing
-// the configs never loads plugin code.
+// The modules `dist/index.js` and `dist/process-refs.js` reach must not include a plugin module or import a package at
+// runtime, so importing the configs or the process-reference matcher never loads plugin code.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,8 @@ import ts from "typescript";
 
 const distDir = fileURLToPath(new URL("../dist/", import.meta.url));
 
-const entryFile = join(distDir, "index.js");
+/** The entries that must load without plugin code. */
+const pluginFreeEntries = ["index.js", "process-refs.js"];
 
 /** Paths under `dist/` of the plugin modules and the code only they load. */
 const pluginModules = ["plugin.js", "jest-bun.js", "rules/", "vendor/"];
@@ -67,8 +68,8 @@ function missingTargets(): string[] {
   return problems;
 }
 
-/** One line per plugin module the relative-import graph from `file` reaches and per package a module in it imports. */
-function entryGraphProblems(file: string, seen: Set<string>): string[] {
+/** One line per plugin module the import graph of `entry` reaches from `file`, and per package imported in it. */
+function entryGraphProblems(entry: string, file: string, seen: Set<string>): string[] {
   if (seen.has(file)) return [];
 
   seen.add(file);
@@ -76,7 +77,7 @@ function entryGraphProblems(file: string, seen: Set<string>): string[] {
   const name = relative(distDir, file);
 
   if (pluginModules.some((plugin) => name.startsWith(plugin))) {
-    return [`index.js reaches ${name}, which is plugin code`];
+    return [`${entry} reaches ${name}, which is plugin code`];
   }
 
   const found = specifiers(file);
@@ -85,7 +86,7 @@ function entryGraphProblems(file: string, seen: Set<string>): string[] {
     .filter((specifier) => !isRelative(specifier))
     .map(
       (specifier) =>
-        `${name}: imports the package "${specifier}" at runtime, and index.js reaches it`,
+        `${name}: imports the package "${specifier}" at runtime, and ${entry} reaches it`,
     );
 
   const reached = found
@@ -93,7 +94,7 @@ function entryGraphProblems(file: string, seen: Set<string>): string[] {
     .map((specifier) => join(dirname(file), specifier))
     .filter((target) => existsSync(target));
 
-  return [...packages, ...reached.flatMap((target) => entryGraphProblems(target, seen))];
+  return [...packages, ...reached.flatMap((target) => entryGraphProblems(entry, target, seen))];
 }
 
 if (!existsSync(distDir)) {
@@ -101,17 +102,24 @@ if (!existsSync(distDir)) {
   process.exit(1);
 }
 
-if (!existsSync(entryFile)) {
-  console.error("dist/index.js does not exist: the build must emit the config entry");
-  process.exit(1);
+for (const entry of pluginFreeEntries) {
+  if (!existsSync(join(distDir, entry))) {
+    console.error(`dist/${entry} does not exist: the build must emit this entry`);
+    process.exit(1);
+  }
 }
 
-const problems = [...missingTargets(), ...entryGraphProblems(entryFile, new Set())];
+const problems = [
+  ...missingTargets(),
+  ...pluginFreeEntries.flatMap((entry) =>
+    entryGraphProblems(entry, join(distDir, entry), new Set()),
+  ),
+];
 
 for (const problem of problems) console.error(problem);
 
 if (problems.length > 0) process.exit(1);
 
 console.log(
-  "dist/: every relative specifier names an emitted file; index.js reaches no plugin code and no package",
+  `dist/: every relative specifier names an emitted file; ${pluginFreeEntries.join(" and ")} reach no plugin code and no package`,
 );

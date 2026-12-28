@@ -1,4 +1,5 @@
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { defineRule } from "@oxlint/plugins";
 
@@ -8,7 +9,7 @@ import { isOptionObject, isPrimitiveNumber, isPrimitiveString } from "../shared/
 
 import type { RuleOption } from "../shared/runtime-checks.ts";
 
-/** One allowlist class: the rules it may disable and the cwd-relative path globs where it may do so. */
+/** One allowlist class: the rules it may disable and the root-relative path globs where it may do so. */
 interface AllowClass {
   rules: readonly string[];
   paths: readonly RegExp[];
@@ -16,6 +17,8 @@ interface AllowClass {
 
 interface Settings {
   minReasonWords: number;
+  /** The file or folder that marks the root of the allow paths; null when they resolve from cwd. */
+  rootMarker: string | null;
   allow: readonly AllowClass[];
 }
 
@@ -39,11 +42,25 @@ const directivePattern =
 
 const reasonSeparator = /\s--(?:\s|$)/;
 
-/** The linted file's path relative to `cwd`, the directory oxlint runs from, with `/` separators. */
-function cwdPath(filename: string, cwd: string): string {
-  const absolute = isAbsolute(filename) ? filename : resolve(cwd, filename);
+/** The nearest folder, from `dir` upwards, that holds `marker`; null when none does. */
+function markedFolder(dir: string, marker: string): string | null {
+  if (existsSync(join(dir, marker))) return dir;
+  const parent = dirname(dir);
 
-  return relative(cwd, absolute).split(sep).join("/");
+  return parent === dir ? null : markedFolder(parent, marker);
+}
+
+/**
+ * The linted file's path with `/` separators, relative to the nearest folder above it that holds `rootMarker`. Without
+ * a marker, or when no folder holds it, the path is relative to `cwd`, the directory oxlint runs from.
+ */
+function allowPath(filename: string, cwd: string, rootMarker: string | null): string {
+  const absolute = isAbsolute(filename) ? filename : resolve(cwd, filename);
+  const marked = rootMarker === null ? null : markedFolder(dirname(absolute), rootMarker);
+
+  return relative(marked ?? cwd, absolute)
+    .split(sep)
+    .join("/");
 }
 
 /** `**` crosses directories, `*` and `?` stay inside one path segment; the glob must match the whole path. */
@@ -88,7 +105,7 @@ function parseAllowClass(entry: RuleOption): AllowClass | null {
 
 function parseSettings(option: RuleOption): Settings {
   if (!isOptionObject(option)) {
-    return { minReasonWords: defaultMinReasonWords, allow: [] };
+    return { minReasonWords: defaultMinReasonWords, rootMarker: null, allow: [] };
   }
 
   const minReasonWords =
@@ -96,10 +113,13 @@ function parseSettings(option: RuleOption): Settings {
       ? option.minReasonWords
       : defaultMinReasonWords;
 
+  const rootMarker =
+    "rootMarker" in option && isPrimitiveString(option.rootMarker) ? option.rootMarker : null;
+
   const entries = "allow" in option && Array.isArray(option.allow) ? option.allow : [];
   const allow = entries.map(parseAllowClass).filter((entry): entry is AllowClass => entry !== null);
 
-  return { minReasonWords, allow };
+  return { minReasonWords, rootMarker, allow };
 }
 
 /** The directive in a comment's text, or null when the comment is not a lint directive. */
@@ -187,6 +207,7 @@ export const requireDisableReasonRule = defineRule({
         type: "object",
         properties: {
           minReasonWords: { type: "integer", minimum: 1 },
+          rootMarker: { type: "string", minLength: 1 },
           allow: {
             type: "array",
             items: {
@@ -211,7 +232,7 @@ export const requireDisableReasonRule = defineRule({
     return {
       Program() {
         const settings = parseSettings(context.options[0]);
-        const path = cwdPath(context.filename, context.cwd);
+        const path = allowPath(context.filename, context.cwd, settings.rootMarker);
 
         const allowedHere = settings.allow.filter((entry) =>
           entry.paths.some((glob) => glob.test(path)),

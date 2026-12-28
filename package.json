@@ -21,6 +21,10 @@
       "types": "./dist/jest-bun.d.ts",
       "default": "./dist/jest-bun.js"
     },
+    "./process-refs": {
+      "types": "./dist/process-refs.d.ts",
+      "default": "./dist/process-refs.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -57,11 +61,16 @@
   },
   "devDependencies": {
     "@types/node": "22.20.8",
+    "bun": "1.5.0",
     "eslint-plugin-sonarjs": "4.2.3",
+    "eslint-plugin-unicorn": "81.0.2",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.1.2000",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
+  },
+  "allowScripts": {
+    "bun": true
   }
 }
